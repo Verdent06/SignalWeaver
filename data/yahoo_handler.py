@@ -1,5 +1,4 @@
 # data/yahoo_handler.py
-import yfinance as yf
 import sys, os, contextlib
 
 @contextlib.contextmanager
@@ -19,6 +18,9 @@ def get_stock_info(ticker, period="1y"):
     - info: dictionary of stock information
     - hist: historical price data as DataFrame
     """
+    # Lazy import so CI can import the app without yfinance installed.
+    import yfinance as yf
+
     with suppress_stdout_stderr():
         stock = yf.Ticker(ticker)
         info = stock.info

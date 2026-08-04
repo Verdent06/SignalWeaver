@@ -1,8 +1,9 @@
 # data/news_handler.py
-import finnhub
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
+
 from utils.config_loader import CONFIG
+
 
 def fetch_company_news(
     ticker,
@@ -18,6 +19,9 @@ def fetch_company_news(
     lookback_days defaults to 90 for live analyze latency/reliability.
     Free-tier Finnhub + 365 monthly chunks often times out under load.
     """
+    # Lazy import so CI/smoke tests can import the app without finnhub installed.
+    import finnhub
+
     client = finnhub.Client(api_key)
     news_articles = []
     
