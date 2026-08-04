@@ -31,4 +31,4 @@ models/*.gguf
 
 #sensitive files
 Original_stock_app.py
-config.json
+# API keys live in .env; config/config.json holds non-secret weights (tracked).

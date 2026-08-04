@@ -1,0 +1,38 @@
+# Render Blueprint — https://render.com/docs/blueprint-spec
+# Connect the GitHub repo and apply this blueprint, or create services manually.
+
+services:
+  - type: web
+    name: signalweaver-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: USE_LLM
+        value: "false"
+      - key: EMBEDDING_DEVICE
+        value: cpu
+      - key: DATABASE_URL
+        fromDatabase:
+          name: signalweaver-db
+          property: connectionString
+      - key: FRED_API_KEY
+        sync: false
+      - key: FINNHUB_API_KEY
+        sync: false
+
+  - type: web
+    name: signalweaver-web
+    runtime: docker
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: .
+    plan: free
+    envVars:
+      - key: VITE_API_BASE
+        value: ""
+
+databases:
+  - name: signalweaver-db
+    plan: free
+    postgresMajorVersion: "16"

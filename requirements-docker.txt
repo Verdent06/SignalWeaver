@@ -1,0 +1,24 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+numpy
+pandas
+scikit-learn
+yfinance
+fredapi
+finnhub-python
+sentence-transformers
+transformers
+torch
+python-dotenv
+requests
+pydantic
+pydantic-settings
+fastapi
+uvicorn[standard]
+sqlalchemy[asyncio]
+asyncpg
+pgvector
+greenlet
+eval_type_backport
+langgraph
+typing_extensions
+joblib

@@ -1,9 +1,18 @@
 # models/mpnet_embedder.py
+import os
+
 from sentence_transformers import SentenceTransformer
 
-def get_embedder(model_path="sentence-transformers/all-mpnet-base-v2"):
+
+def get_embedder(model_path="sentence-transformers/all-mpnet-base-v2", device=None):
     """
     Load MPNet embedding model for news/article text embeddings.
-    Downloads automatically from Hugging Face if not present locally.
+
+    Default device is CPU intentionally. On Apple Silicon, SentenceTransformer
+    prefers MPS; combined with llama-cpp Metal (n_gpu_layers=-1) that double-
+    books GPU memory and OOMs mid-/analyze (kIOGPUCommandBufferCallbackErrorOutOfMemory).
+    Override with EMBEDDING_DEVICE=mps only if the LLM is off or on CPU.
     """
-    return SentenceTransformer(model_path)
+    if device is None:
+        device = os.getenv("EMBEDDING_DEVICE", "cpu")
+    return SentenceTransformer(model_path, device=device)

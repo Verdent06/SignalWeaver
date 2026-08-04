@@ -1,0 +1,20 @@
+# CI-only: no torch / sentence-transformers / llama (fast import + unit checks).
+numpy
+pandas
+scikit-learn
+python-dotenv
+requests
+pydantic
+pydantic-settings
+fastapi
+uvicorn[standard]
+sqlalchemy[asyncio]
+asyncpg
+pgvector
+greenlet
+eval_type_backport
+langgraph
+typing_extensions
+joblib
+pytest
+httpx

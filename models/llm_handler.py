@@ -12,9 +12,15 @@ logger.setLevel(logging.ERROR)
 
 try:
     from llama_cpp import Llama, llama_log_set
+    LLAMA_CPP_AVAILABLE = True
 except ImportError:
-    print("CRITICAL: llama-cpp-python not installed.", file=sys.stderr)
-    sys.exit(1)
+    Llama = None  # type: ignore
+    llama_log_set = None  # type: ignore
+    LLAMA_CPP_AVAILABLE = False
+    print(
+        "WARNING: llama-cpp-python not installed; LLM features disabled.",
+        file=sys.stderr,
+    )
 
 from utils.config_loader import CONFIG
 
@@ -29,7 +35,8 @@ c_callback = CMPFUNC(silence_log_callback)
 
 # Register the callback with llama.cpp to intercept all stderr output
 try:
-    llama_log_set(c_callback, ctypes.c_void_p())
+    if LLAMA_CPP_AVAILABLE and llama_log_set is not None:
+        llama_log_set(c_callback, ctypes.c_void_p())
 except Exception:
     pass  # If log suppression fails, we proceed anyway
 # -----------------------------------------------
@@ -37,7 +44,11 @@ except Exception:
 def load_llm() -> Optional[Llama]:
     """
     Load LLaMA model silently with Metal acceleration.
+    Returns None if llama-cpp missing, path unset, or load fails.
     """
+    if not LLAMA_CPP_AVAILABLE or Llama is None:
+        return None
+
     try:
         model_path = CONFIG.get("llm", {}).get("model_path")
         
@@ -45,12 +56,16 @@ def load_llm() -> Optional[Llama]:
             return None
 
         # Production configuration
+        # n_gpu_layers=-1 puts the whole GGUF on Metal. Fine alone; OOMs if MPNet
+        # is also on MPS. Embeddings default to CPU — keep Metal for the LLM.
+        # Override with LLAMA_N_GPU_LAYERS=0 to force CPU if Metal still OOMs.
+        n_gpu_layers = int(os.getenv("LLAMA_N_GPU_LAYERS", "-1"))
         params = {
             "model_path": model_path,
             "n_ctx": 2048,
             "n_threads": 6,
-            "n_batch": 256,
-            "n_gpu_layers": -1,     # Metal Acceleration
+            "n_batch": 128,
+            "n_gpu_layers": n_gpu_layers,
             "verbose": False,       # Disable Python-level verbose
             "use_mmap": True,
             "use_mlock": False,

@@ -30,6 +30,17 @@ async def analyze_ticker(
     """
     ticker = ticker.upper().strip()
     graph = request.app.state.research_graph
+    if (
+        request.app.state.sentiment_service is None
+        or request.app.state.embedding_service is None
+    ):
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "ML models not loaded (missing clf pickle / embedder). "
+                "API is up for /health; mount models/trained_financial_clf.pkl to enable analyze."
+            ),
+        )
     ctx = PipelineContext(
         sentiment=request.app.state.sentiment_service,
         embeddings=request.app.state.embedding_service,

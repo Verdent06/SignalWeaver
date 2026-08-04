@@ -22,7 +22,7 @@ if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
 from backend.agents.graph import build_research_graph  # noqa: E402
-from backend.api.routes import analyze, history, search  # noqa: E402
+from backend.api.routes import analyze, history, search, tickers  # noqa: E402
 from backend.core.config import get_settings  # noqa: E402
 from backend.core.logging import setup_logging  # noqa: E402
 from backend.core.metrics import log_metric  # noqa: E402
@@ -39,26 +39,62 @@ async def lifespan(app: FastAPI):
     setup_logging(settings.debug)
     logger.info("Starting %s v%s", settings.app_name, settings.app_version)
 
-    # Load existing ML artifacts once (same pattern as legacy api/api_main.py).
-    from models import clf_handler, llm_handler, mpnet_embedder
+    # Soft-load models so Docker/CI can boot /health without local GGUF/pickle.
+    embedder = None
+    clf = None
+    llm = None
+    try:
+        from models import clf_handler, llm_handler, mpnet_embedder
 
-    embedder = mpnet_embedder.get_embedder(settings.embedding_model)
-    clf = clf_handler.load_trained_clf()
-    llm = llm_handler.load_llm() if settings.use_llm else None
+        try:
+            embedder = mpnet_embedder.get_embedder(settings.embedding_model)
+        except Exception as exc:
+            logger.error("Embedder load failed: %s", exc)
+            log_metric(
+                "startup.embedder",
+                ok=False,
+                error_type=type(exc).__name__,
+                error=str(exc),
+            )
+
+        try:
+            clf = clf_handler.load_trained_clf()
+        except Exception as exc:
+            logger.error("Classifier load failed: %s", exc)
+            log_metric(
+                "startup.clf",
+                ok=False,
+                error_type=type(exc).__name__,
+                error=str(exc),
+            )
+
+        if settings.use_llm:
+            try:
+                llm = llm_handler.load_llm()
+            except Exception as exc:
+                logger.error("LLM load failed: %s", exc)
+                llm = None
+    except Exception as exc:
+        logger.error("Model package import failed: %s", exc)
 
     app.state.embedder = embedder
     app.state.clf = clf
     app.state.llm = llm
-    app.state.sentiment_service = SentimentService(clf=clf, embedder=embedder, llm=llm)
-    app.state.embedding_service = EmbeddingService(embedder=embedder)
-    # Compile once — PipelineContext is injected per-request via configurable.
+    app.state.sentiment_service = (
+        SentimentService(clf=clf, embedder=embedder, llm=llm)
+        if embedder is not None and clf is not None
+        else None
+    )
+    app.state.embedding_service = (
+        EmbeddingService(embedder=embedder) if embedder is not None else None
+    )
     app.state.research_graph = build_research_graph()
+    app.state.models_ready = embedder is not None and clf is not None
 
     try:
         await init_db()
         log_metric("startup.db_ready", ok=True)
     except Exception as exc:
-        # Allow API process to start for non-DB routes debugging; persistence will fail.
         logger.error("DB init failed (persistence/search will error): %s", exc)
         log_metric(
             "startup.db_ready",
@@ -67,7 +103,12 @@ async def lifespan(app: FastAPI):
             error=str(exc),
         )
 
-    log_metric("startup.models_loaded", use_llm=bool(llm), pipeline="langgraph")
+    log_metric(
+        "startup.models_loaded",
+        use_llm=bool(llm),
+        models_ready=app.state.models_ready,
+        pipeline="langgraph",
+    )
     yield
 
     if llm is not None and hasattr(llm, "close"):
@@ -96,13 +137,16 @@ def create_app() -> FastAPI:
     app.include_router(analyze.router)
     app.include_router(history.router)
     app.include_router(search.router)
+    app.include_router(tickers.router)
 
     @app.get("/health")
     async def health():
+        models_ready = getattr(app.state, "models_ready", False)
         return {
             "status": "ok",
             "app": settings.app_name,
             "version": settings.app_version,
+            "models_ready": models_ready,
         }
 
     return app

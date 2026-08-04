@@ -1,0 +1,38 @@
+# fly.io API service — run from repo root:
+#   fly launch --config fly.toml --no-deploy
+#   fly postgres create  # or attach external pgvector
+#   fly secrets set DATABASE_URL=... FRED_API_KEY=... FINNHUB_API_KEY=...
+#   fly deploy
+
+app = "signalweaver-api"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  USE_LLM = "false"
+  EMBEDDING_DEVICE = "cpu"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 20
+    hard_limit = 40
+
+[[http_service.checks]]
+  interval = "30s"
+  timeout = "5s"
+  grace_period = "120s"
+  method = "GET"
+  path = "/health"
+
+[[vm]]
+  size = "shared-cpu-2x"
+  memory = "2gb"

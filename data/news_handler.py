@@ -4,17 +4,25 @@ import time
 from datetime import date, datetime, timedelta
 from utils.config_loader import CONFIG
 
-def fetch_company_news(ticker, company_name, api_key=CONFIG["finnhub"]["api_key"], max_articles=500):
+def fetch_company_news(
+    ticker,
+    company_name,
+    api_key=CONFIG["finnhub"]["api_key"],
+    max_articles=500,
+    lookback_days=90,
+):
     """
     Fetch company news using Finnhub API with Month-by-Month pagination
     to bypass API truncation limits.
+
+    lookback_days defaults to 90 for live analyze latency/reliability.
+    Free-tier Finnhub + 365 monthly chunks often times out under load.
     """
     client = finnhub.Client(api_key)
     news_articles = []
     
-    # We want 1 year of data
     end_date = date.today()
-    start_date = end_date - timedelta(days=365)
+    start_date = end_date - timedelta(days=lookback_days)
     
     # Create monthly chunks to ensure we get older data
     # (APIs often only return the last ~100 items per request)

@@ -171,10 +171,15 @@ def build_research_graph():
             from analysis.mpnet_sentiment import mpnet_analyzer
 
             label_map = {0: "Negative", 1: "Neutral", 2: "Positive"}
+            # Cap batch size so encode + LLM don't spike peak RAM/VRAM together.
+            articles_for_clf = articles[:40]
 
             def _mpnet():
                 return mpnet_analyzer(
-                    articles, ctx.sentiment.clf, ctx.sentiment.embedder, label_map
+                    articles_for_clf,
+                    ctx.sentiment.clf,
+                    ctx.sentiment.embedder,
+                    label_map,
                 )
 
             import time as _time
@@ -182,12 +187,12 @@ def build_research_graph():
             t0 = _time.perf_counter()
             article_results = await asyncio.to_thread(_mpnet)
             mpnet_ms = (_time.perf_counter() - t0) * 1000
-            per_article_ms = round(mpnet_ms / max(len(articles), 1), 2)
+            per_article_ms = round(mpnet_ms / max(len(articles_for_clf), 1), 2)
             log_metric(
                 "classifier.inference_per_article_ms",
                 ticker=ticker,
                 mean_ms=per_article_ms,
-                n=len(articles),
+                n=len(articles_for_clf),
                 source="langgraph.classify",
             )
 
@@ -200,10 +205,8 @@ def build_research_graph():
 
                 def _llm_channel():
                     scores = []
-                    # Cap LLM article calls for latency; MPNet still covers full set.
-                    # Why cap: GGUF per-article is the dominant cost; full-history
-                    # Finnhub pulls can be hundreds of items and would dominate p99.
-                    for article in articles[:15]:
+                    # Cap LLM article calls for latency + Metal memory pressure.
+                    for article in articles_for_clf[:8]:
                         text_key = (
                             f"{article.get('title', '')}. "
                             f"{article.get('description', '')}"
@@ -231,6 +234,7 @@ def build_research_graph():
             meta["llm_articles_scored"] = len(llm_scores)
             meta["mpnet_batch_ms"] = round(mpnet_ms, 2)
             meta["mpnet_per_article_ms"] = per_article_ms
+            meta["articles_classified"] = len(articles_for_clf)
 
             return {
                 "article_results": article_results,
@@ -238,6 +242,8 @@ def build_research_graph():
                 "llm_score": agg["llm_score"],
                 "sentiment_score": agg["sentiment_score"],
                 "article_count": len(articles),
+                # Embed only what we classified — same texts, bounded GPU/CPU work.
+                "articles": articles_for_clf,
             }
 
     async def embed_node(state: ResearchState, config: RunnableConfig) -> dict:

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -56,12 +55,26 @@ class SearchHit(BaseModel):
     source_text: str
     created_at: str | None
     distance: float
+    similarity: float = 0.0
 
 
 class SearchResponse(BaseModel):
     query: str
     result_count: int
+    ticker_filter: str | None = None
     results: list[SearchHit]
+
+
+class RecentTicker(BaseModel):
+    ticker: str
+    name: str | None = None
+    sector: str | None = None
+    composite_score: float | None = None
+    computed_at: str | None = None
+
+
+class RecentTickersResponse(BaseModel):
+    tickers: list[RecentTicker]
 
 
 class ErrorDetail(BaseModel):
