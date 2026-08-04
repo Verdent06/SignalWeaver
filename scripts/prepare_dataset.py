@@ -15,20 +15,17 @@ def prepare_data():
     
     for line in lines:
         try:
-            # Parse the "Text@Label" format
             if "@" not in line: continue
             text, label = line.strip().rsplit("@", 1)
             
-            # Map labels to our target JSON structure
-            # We add variety to the "Rationale" to help the model learn to think
             score = 0.0
             rationale = "Neutral market event."
             
             if label == "positive":
-                score = 0.8  # Standard positive
+                score = 0.8
                 rationale = "Positive indicator for growth or profitability."
             elif label == "negative":
-                score = -0.8 # Standard negative
+                score = -0.8
                 rationale = "Negative indicator showing risk or decline."
             
             # The Training Prompt Format (Alpaca/Instruction Style)

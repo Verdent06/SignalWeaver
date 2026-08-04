@@ -1,21 +1,22 @@
-# test_examples.py
 import sys
 import os
-
-# Ensure the project root is in the python path
 sys.path.append(os.getcwd())
-
 from analysis.mpnet_sentiment import mpnet_analyzer
 from analysis.llm_sentiment import LLMSentimentAnalyzer
 from models import clf_handler, mpnet_embedder, llm_handler
+from analysis.score_calculator import get_recommendation_label
 
 def run_test():
     print("--- Loading Models (This takes a few seconds) ---")
-    # 1. Load the Brains
     clf = clf_handler.load_trained_clf()
     embedder = mpnet_embedder.get_embedder()
     llm = llm_handler.load_llm()
     llm_analyzer = LLMSentimentAnalyzer(llm)
+
+    if llm:
+        print(f"Model context size: {llm.n_ctx()} tokens")
+        print(f"Model vocab size: {llm.n_vocab()}")
+
 
     # 2. Define your Custom Test Cases
     # Add whatever wild or subtle examples you want to test here.
@@ -61,9 +62,10 @@ def run_test():
         print(f"Analyzing: {article['title'][:50]}...")
         res = llm_analyzer.analyze_single_article(article)
         
-        print(f"  Label: {res['sentiment_label']}")
-        print(f"  Score: {res['sentiment_score']}")
-        print(f"  Conf:  {res['confidence']}")
+        print(f"  Reasoning: {res['reasoning']}")
+        print(f"  Score: {res['sentiment_score']:.2f}")
+        print(f"  Label: {get_recommendation_label(res['sentiment_score'])}")
+        print(f"  Conf:  {res['confidence']:.2f}")
         print("-" * 20)
 
 if __name__ == "__main__":

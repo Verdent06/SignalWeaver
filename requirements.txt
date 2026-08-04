@@ -20,3 +20,15 @@ requests
 
 # Logging and config
 pydantic
+pydantic-settings
+
+# SignalWeaver backend (Phase 1–2)
+fastapi
+uvicorn[standard]
+sqlalchemy[asyncio]
+asyncpg
+pgvector
+greenlet
+eval_type_backport
+langgraph
+typing_extensions

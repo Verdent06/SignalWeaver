@@ -1,6 +1,7 @@
 # Virtual environments
 venv/
 .venv/
+*venv/
 
 # Python cache
 __pycache__/
@@ -9,18 +10,24 @@ __pycache__/
 
 # Logs
 *.log
+logs/metrics/
 
 # OS files
 .DS_Store
 
 # Env files
-.venv/
-*venv/
 .env
 
 # Large data/model files
 data/Sentences_75Agree.txt
 models/trained_financial_clf.pkl
+*.gguf
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.onnx
+models/*.gguf
 
 #sensitive files
 Original_stock_app.py
