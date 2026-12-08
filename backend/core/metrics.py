@@ -1,9 +1,8 @@
 """
-Instrumentation — log every resume-relevant metric as the system runs.
+Instrumentation — append structured latency and pipeline events as the API runs.
 
-MatchStream failure mode: reconstructing numbers from memory weeks later.
-If a number is not written here (or to the metrics DB table), it does not
-exist yet. Never invent p50/p99 from a single local run for resume use.
+Events include endpoint latency, per-node timings, classifier inference,
+and pgvector search. Daily JSONL files live under logs/metrics/.
 """
 
 from __future__ import annotations

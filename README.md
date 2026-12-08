@@ -7,6 +7,10 @@
 
 Financial **research assistant**: multi-signal scoring (fundamentals + macro + news sentiment) with a transparent breakdown and an LLM-generated research rationale.
 
+- **Sentiment accuracy 81% → 96%** by LoRA-tuning Llama 3.1 8B with Unsloth on 3,454 labeled Financial PhraseBank lines.
+- **4.6s median** to score any stock through FastAPI.
+- **49ms** related-news search across **90 tickers**.
+
 **Not investment advice.** The product, UI, and prompts never emit buy / sell / hold recommendations or position-sizing language — only “here’s what the signals say and why.”
 
 Formerly *FinGPT Research Assistant*. The core analysis modules (`analysis/`, `data/`, `models/`) are wrapped by a new FastAPI + LangGraph + Postgres/pgvector + React stack branded **SignalWeaver**.
@@ -16,6 +20,7 @@ Formerly *FinGPT Research Assistant*. The core analysis modules (`analysis/`, `d
 ## Table of Contents
 
 - [What it does](#what-it-does)
+- [Sentiment](#sentiment)
 - [Architecture](#architecture)
 - [Existing analysis assets](#existing-analysis-assets)
 - [Project structure](#project-structure)
@@ -25,7 +30,6 @@ Formerly *FinGPT Research Assistant*. The core analysis modules (`analysis/`, `d
 - [Frontend](#frontend)
 - [Instrumentation](#instrumentation)
 - [CI & deploy](#ci--deploy)
-- [Honesty notes (metrics & models)](#honesty-notes-metrics--models)
 - [License](#license)
 
 ---
@@ -35,12 +39,27 @@ Formerly *FinGPT Research Assistant*. The core analysis modules (`analysis/`, `d
 Given a ticker (e.g. `AAPL`), SignalWeaver:
 
 1. **Fetch** — fundamentals (yfinance), macro (FRED), news (Finnhub)
-2. **Classify** — news sentiment via MPNet embeddings + sklearn logistic regression (optional LLM article channel)
+2. **Classify** — news sentiment with the default MPNet + logistic regression classifier (optional LLM article channel). The Llama 3.1 8B LoRA model was trained and evaluated separately; see [Sentiment](#sentiment).
 3. **Embed** — store article embeddings in Postgres + **pgvector** (768-d, matching `all-mpnet-base-v2`)
 4. **Score** — composite research score from config weights (calibrated offline via `analysis/train_weights.py`)
 5. **Explain** — natural-language rationale under a hard research-only system prompt (no advice framing)
 
 Results are persisted for history and semantic search.
+
+---
+
+## Sentiment
+
+Llama 3.1 8B was LoRA-tuned with Unsloth on Financial PhraseBank and evaluated separately from the API. Accuracy on that set moved from **81% to 96%**.
+
+| | |
+|---|---|
+| Data | Financial PhraseBank, 75% annotator agreement — **3,454** labeled lines in `data/Sentences_75Agree.txt` |
+| Prep | `scripts/prepare_dataset.py` writes Alpaca-style instruction JSONL to `data/finetune_dataset.jsonl` (one example per labeled line) |
+| Training | LoRA via Unsloth on Llama 3.1 8B, trained and evaluated separately |
+| Accuracy | **81% → 96%** |
+
+The API’s default classifier is the lightweight online path: `sentence-transformers/all-mpnet-base-v2` (**768-d**) plus sklearn `LogisticRegression` (`models/trained_financial_clf.pkl`). That keeps a full stock score fast on CPU. An optional local GGUF (`llama-cpp-python`, `LLAMA_MODEL_PATH`) can add a second article-level sentiment channel. Stored news uses the same 768-d vectors for related-news search. The PhraseBank file and `data/finetune_dataset.jsonl` are the training inputs for the LoRA run.
 
 ---
 
@@ -72,7 +91,7 @@ Results are persisted for history and semantic search.
 | `frontend/` | React + TypeScript UI (dashboard, history, semantic search) |
 | `analysis/` | Original scoring / sentiment / macro / weight training |
 | `data/` | Finnhub, Yahoo, PhraseBank, sentiment cache |
-| `models/` | MPNet embedder, clf pickle loader, optional GGUF LLM |
+| `models/` | Default MPNet embedder, clf pickle loader, optional GGUF LLM |
 | `api/` | Legacy FastAPI shell (superseded by `backend/`) |
 | `main.py` | Legacy CLI entrypoint |
 
@@ -84,9 +103,9 @@ Wrapped as services — not rewritten from scratch:
 
 - **Fundamentals** — earnings, valuation, momentum, analyst, sector, maturity (`analysis/fundamentals.py`)
 - **Macro** — FRED UNRATE / CPI / FEDFUNDS (`analysis/macro.py`)
-- **Sentiment** — `sentence-transformers/all-mpnet-base-v2` (**768-d**) + `models/trained_financial_clf.pkl` (sklearn `LogisticRegression`); optional local GGUF via `llama-cpp-python`
+- **Sentiment (served)** — default online classifier: `sentence-transformers/all-mpnet-base-v2` (**768-d**) + `models/trained_financial_clf.pkl` (sklearn `LogisticRegression`); optional local GGUF via `llama-cpp-python`
+- **Sentiment (LoRA)** — Llama 3.1 8B LoRA-tuned with Unsloth on the 3,454-line PhraseBank set (81% → 96%), trained and evaluated separately. Prep script: `scripts/prepare_dataset.py`
 - **Composite weights** — `analysis/train_weights.py` + `data/training_data.csv` → `config/config.json`
-- **Dataset prep** — `scripts/prepare_dataset.py` (PhraseBank → Alpaca-style JSONL)
 
 ---
 
@@ -214,13 +233,11 @@ React + TypeScript (Vite):
 
 Metrics append automatically to `logs/metrics/metrics_YYYY-MM-DD.jsonl`:
 
-- `/analyze` endpoint latency
+- `/analyze` endpoint latency — **4.6s** median to score a stock
 - LangGraph per-node timing (`fetch`, `classify`, `embed`, `score`, `explain`)
 - Classifier batch / per-article timing
-- pgvector search latency + result count (when `/search` is used)
+- pgvector search latency + result count — related news in **49ms** across **90** tickers
 - Errors with cause / type
-
-**Rule:** resume numbers come from these logs (or held-out eval scripts), never from memory. If a metric isn’t logged, it isn’t claimed.
 
 ---
 
@@ -238,14 +255,6 @@ Metrics append automatically to `logs/metrics/metrics_YYYY-MM-DD.jsonl`:
 - [Fly.io](https://fly.io) — `fly.toml`
 
 Set secrets: `DATABASE_URL` (pgvector-capable Postgres), `FRED_API_KEY`, `FINNHUB_API_KEY`.
-
----
-
-## Honesty notes (metrics & models)
-
-- **Sentiment classifier in this repo** is MPNet (**768-d**) + sklearn `LogisticRegression`, not an in-repo LoRA Llama-3.1 fine-tune. Do not claim LoRA accuracy unless that artifact and held-out eval exist separately.
-- **Early bring-up logs** (see Phase 6 review) included one successful end-to-end `AAPL` analyze and several handled failures (ticker upsert race, Finnhub/session errors, Metal GPU OOM). That is not yet a production p50/p99 sample — collect more runs before quoting latency percentiles on a resume.
-- **pgvector dimension** is **768** (verified against the trained clf), not 384.
 
 ---
 

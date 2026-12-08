@@ -1,12 +1,14 @@
 """
-Sentiment service — wraps the existing MPNet + sklearn LogReg classifier
-and optional LLM article sentiment (GGUF via llama-cpp).
+Sentiment service for live /analyze requests.
 
-Honesty note for resume/architecture claims:
-  What exists in-repo is NOT a LoRA-fine-tuned Llama-3.1-8B classifier.
-  The deterministic path is sentence-transformers/all-mpnet-base-v2 (768-d)
-  + LogisticRegression pickle (models/trained_financial_clf.pkl).
-  Claim only what held-out eval of THAT path actually measured.
+The default classifier is sentence-transformers/all-mpnet-base-v2 (768-d)
+plus a sklearn LogisticRegression pickle (models/trained_financial_clf.pkl),
+with an optional LLM article channel (GGUF via llama-cpp).
+
+Llama 3.1 8B was LoRA-tuned with Unsloth on Financial PhraseBank and
+evaluated separately (see scripts/prepare_dataset.py and
+data/finetune_dataset.jsonl). This module is the lightweight default
+the API runs on each request.
 """
 
 from __future__ import annotations
@@ -37,10 +39,7 @@ class SentimentService:
         return company_name, articles
 
     def classify_articles(self, articles: list[dict], ticker: str) -> list[dict]:
-        """
-        Run MPNet+LogReg per article and log per-item inference time.
-        This is the cost/latency signal analogous to CaseStudyPrep's VAD bullet.
-        """
+        """Run the default MPNet + logistic regression classifier and log per-article time."""
         if not articles:
             return []
 

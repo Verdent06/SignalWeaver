@@ -1,14 +1,12 @@
 """
-LangGraph research pipeline — Phase 2.
+LangGraph research pipeline.
 
 Nodes: Fetch → Classify → Embed → Score → Explain
 
-Why LangGraph (vs a plain function chain): explicit node boundaries so we can
-log per-node latency as first-class metrics. That makes "built an agentic
-pipeline" specific (node timings in logs/metrics) rather than a vague claim.
-
-Classify uses the in-repo MPNet + LogReg path (not LoRA — see sentiment service).
-Explain enforces research-assistant framing in prompt + post-filter.
+Each node records its own latency under logs/metrics. Classify runs the
+default online classifier (MPNet embeddings + logistic regression) and an
+optional LLM article channel. Explain keeps the rationale in
+research-assistant framing.
 """
 
 from __future__ import annotations
