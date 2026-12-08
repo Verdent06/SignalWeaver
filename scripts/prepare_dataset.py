@@ -1,4 +1,9 @@
-# data/prepare_dataset.py
+"""Build Alpaca-style JSONL from the 3,454 labeled Financial PhraseBank lines.
+
+Output (`data/finetune_dataset.jsonl`) is the instruction set for the
+Llama 3.1 8B LoRA fine-tune (Unsloth). That training run is separate from
+the lightweight classifier the API serves by default.
+"""
 import json
 import random
 

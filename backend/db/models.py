@@ -71,7 +71,7 @@ class NewsEmbedding(Base):
 
 
 class MetricEvent(Base):
-    """Optional DB mirror of JSONL metrics for querying later; JSONL remains source of truth for resume drafting."""
+    """DB mirror of JSONL metric events for querying later."""
 
     __tablename__ = "metric_events"
 
